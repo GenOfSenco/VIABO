@@ -1,3 +1,113 @@
+# VIABO — Viability-Aware Bayesian Optimizer
+
+![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)
+![Dependencies](https://img.shields.io/badge/deps-NumPy%20%2B%20SciPy-brightgreen)
+![Single File](https://img.shields.io/badge/size-~357%20lines-informational)
+![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-red)
+
+[Quick Start](#quick-start) · [API](#api-reference) · [How It Works](#how-viabo-works) · [Benchmarks](#benchmarks) · [Limitations](#limitations--when-not-to-use-viabo) · [License](#license--copyright)
+
+**VIABO** is a standalone, single-file multi-objective optimizer for **black-box minimization with hidden binary constraints** (`failed ∈ {0, 1}`, `NaN` objectives on failure, no continuous constraint $g(x)$) and **small evaluation budgets** ($N \in \lbrace 40, 80, 120 \rbrace$).
+
+* **Pure `NumPy` + `SciPy`** — zero ML framework dependencies (no `scikit-learn`, `PyTorch`, `BoTorch`, `GPyTorch`, `pymoo`, `hebo`, or GPU required).
+* **Compact single file** — `viabo.py` (~357 lines, drop directly into any project).
+* **Fast** — **~0.37–0.48 s** wall-clock algorithm time per full run (`N=80, b=4`) on CPU.
+* **Verified parity** — `0.000e+00` bit-for-bit match against the full development build and original trust-region backbone (`PAZO_v5_TR_FeasSoft`).
+
+---
+
+## Headline Results (43 Fair Max-Power Boss Fight Runs, 22 Tasks)
+
+Combined across two matched benchmarks against **un-truncated** BoTorch `qLogNEHVI` (ARD `ModelListGP` + continuous L-BFGS-B `optimize_acqf` + fitted ARD GPC) and `HEBO` (`GeneralBO`, `evo_pop=48, evo_iters=20` + fitted ARD GPC):
+
+| # | Method | Dependencies | Mean `feasHV` (43) | `fail` | Mean `sec` | Speedup | Errors |
+|---:|---|---|---:|---:|---:|---:|---:|
+| **1** | **VIABO** | **NumPy + SciPy** | **1.2183** | 0.317 | **0.43 s** | **1×** | **0** |
+| 2 | `qLogNEHVI_BOSS` | PyTorch + BoTorch + sklearn | 1.1821 | 0.360 | 109.39 s | 254× slower | 1 |
+| 3 | `HEBO_BOSS` | hebo + GPy + sklearn | 1.1322 | 0.307 | 26.78 s | 62× slower | 0 |
+
+> **Honest scope:** VIABO is not claimed to be universally #1 across all optimization domains. Within its target niche (*continuous, small-budget, multi-objective black-box problems with hidden binary failures*), it matches BoTorch `qLogNEHVI` (**~250× faster, 0 errors vs 1**) and statistically outperforms full `HEBO` on blind unseen tasks (**`p = 0.037`, ~49× faster**).
+
+---
+
+## Quick Start
+
+Install the only two dependencies:
+
+```bash
+pip install numpy scipy
+```
+
+Place `viabo.py` in your project directory and run:
+
+### Option A — One-line `optimize(...)`
+
+```python
+import numpy as np
+from viabo import optimize
+
+def evaluate(X):
+    f1 = (X[:, 0] - 0.5) ** 2 + (X[:, 1] - 0.5) ** 2
+    f2 = (X[:, 0] - 1.5) ** 2 + (X[:, 1] + 0.5) ** 2
+    failed = ((X[:, 0] - 0.8) ** 2 + (X[:, 1] - 0.1) ** 2) > 1.2
+    Y = np.column_stack([f1, f2])
+    Y[failed] = np.nan
+    return Y, failed
+
+res = optimize(evaluate, bounds=[[-2.0, 3.0], [-2.0, 3.0]], n_evals=80, batch_size=4, seed=0)
+print(res["pareto_X"], res["pareto_Y"], f"fail_rate={res['fail_rate']:.2f}")
+```
+
+### Option B — `ask` / `tell` Loop
+
+```python
+from viabo import VIABO
+
+opt = VIABO(dim=2, n_obj=2, bounds=[[-2.0, 3.0], [-2.0, 3.0]], seed=0)
+opt.tell(x_init, y_init, failed_init)  # failed=None auto-detects NaN/Inf rows
+
+for _ in range(18):
+    x_next = opt.ask(4)
+    y_next, fail_next = evaluate(x_next)
+    opt.tell(x_next, y_next, fail_next)
+
+pareto_X, pareto_Y = opt.pareto_front()
+```
+
+> **Note:** VIABO **minimizes** all objectives. To maximize a metric (e.g., accuracy or Sharpe ratio), pass its negated value (`-score`). Use `batch_eval=False` in `optimize(...)` if your function accepts a single point `x` of shape `(D,)`.
+
+Built-in self-test:
+
+```bash
+python -W error viabo.py
+# VIABO OK | N=80 | pareto=43 | fail=0.24 | time=...
+```
+
+---
+
+## API Reference
+
+| Symbol | Signature / Returns |
+|---|---|
+| `VIABO` | `VIABO(dim, n_obj, bounds, seed=0, weights=None)` — `bounds` has shape `(dim, 2)` with `hi > lo` |
+| `opt.ask` | `ask(n=4) -> np.ndarray` of shape `(n, dim)` in original `bounds` |
+| `opt.tell` | `tell(x, y, failed=None)` — `failed=None` treats any non-finite objective row as failed |
+| `opt.pareto_front` | `pareto_front() -> (pareto_X, pareto_Y)` of all feasible non-dominated points seen |
+| `optimize` | `optimize(func, bounds, n_evals=80, batch_size=4, n_init=8, seed=0, n_obj=None, batch_eval=True) -> dict` with keys `X`, `Y`, `failed`, `pareto_X`, `pareto_Y`, `fail_rate`, `optimizer` |
+| `pareto_mask` | `pareto_mask(y) -> np.ndarray[bool]` — non-dominated mask for minimization |
+
+---
+
+## How VIABO Works
+
+All coordinates are mapped internally to `[0, 1]^D`, and feasible objectives are normalized to `[0, 1]^M` before acquisition scoring. No pretrained weights or offline datasets are used — both lightweight GP models are fit from scratch on the current run's observations in milliseconds.
+
+1. **Adaptive Trust-Region Generator (`_Region`)** — Zero-order trust-region search with phase-aware step modulation, rolling momentum subspace guidance, periodic Augmented-Tchebycheff weight switching, and soft KNN feasibility nudging. When feasible points are extremely rare (`n_ok < 6` or `feasible_rate < 0.08`), VIABO returns pure trust-region proposals without surrogate interference.
+2. **Candidate Pool** — Combines generator proposals with local Gaussian perturbations around them (`std ∈ {0.05, 0.12}`), perturbations around the current Pareto front (`std = 0.08`), and an adaptive scrambled Sobol slice (`512` if `fail_rate < 0.05`, `256` if `< 0.30`, else `128`).
+3. **Online Feasibility Classifier (`_laplace_gpc`)** — Pure NumPy Newton–Laplace GP classifier trained **solely on binary `failed ∈ {0, 1}` labels** with LML lengthscale selection over `{0.14, 0.22, 0.36} · √D`.
+4. **Online Objective Surrogate (`_matern_loocv`)** — Per-objective Matérn-5/2 GP (`noise = 2e-3`) solved via Cholesky with **exact closed-form Leave-One-Out CV** lengthscale selection over `{0.12, 0.20, 0.30, 0.45, 0.65} · √D`.
+5. **Exact QMC-Fubini EHVI + Fantasy Batch (`_ehvi`)** — Computes exact expected hypervolume improvement over uncovered scrambled Sobol targets, weights by an adaptive viability exponent, applies a soft safety floor at high failure rates, and greedily selects diverse batches via probabilistic fantasy discounting.
+
 <details>
 <summary><b>Mathematical details (step-by-step equations)</b></summary>
 
@@ -82,3 +192,83 @@ w_u \leftarrow w_u \cdot (1 - P_{j^\star, u})
 ```
 
 </details>
+
+---
+
+## Benchmarks
+
+### Protocol
+* **Zero leakage:** Optimizers observe only unit-space coordinates, binary `failed` flags, and `NaN` objectives on failed evaluations.
+* **Calibration:** Fixed independent sample (`2048` points, `1%–99%` quantiles of feasible points); `ref_point = [1.2] * M` in calibrated space.
+* **Primary metric:** `feasHV = HV × (1 - fail)` (`fail = 1 - mean(feasible)`).
+* **Pairing:** Identical scrambled `Sobol(seed)` initial design (`min(8, N)`) and evaluation RNG (`seed + 5678`) across all methods. Timings measure wall-clock optimizer time only (`init + ask + tell`), excluding objective evaluation.
+* **Benchmark machine & rival libs:** Windows 11, Intel Core i7-13620H, 16 GB RAM, Python 3.11. `viabo.py` uses only `NumPy` + `SciPy` (`scipy=1.16.2`); competing baselines and metrics used `torch=2.5.1+cu121`, `gpytorch=1.15.2`, `botorch=0.18.1`, `hebo=0.3.6`, `pymoo=0.6.2`, `scikit-learn=1.7.2`.
+
+> **Provenance note:** In the logged Boss Fight runs, VIABO ran under its development codename `PAZO_v12_PureNumPy_EHVI`. The only code change between those logged runs and the final `viabo.py` is switching Sobol sample sizes to powers of two (`random_base2`) to silence SciPy balance warnings. Parity spot-checks on 5 tasks confirmed equivalent performance (`s096`: `2.424/0.11` exact, `s055`: `1.088` vs `1.051`, `dtlz2`: `1.558` vs `1.523`, `materials`: `2.009/fail=0.12` vs `2.033/fail=0.18`, `osy`: `0.537` vs `0.562`).
+
+### 1. Final Blind Boss Fight (10 Completely Unseen Tasks, Seeds `200, 201`, `N=80, b=4`)
+
+VIABO was **frozen** prior to running these unseen tasks (`19/20` fully matched configs; `qLogNEHVI_BOSS` errored on 1 run):
+
+| Method | `avgRank` | `ALL` `feasHV` | `CONSTR (8)` | `UNCON (2)` | `fail` | Mean `sec` | Errors |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **VIABO** | 1.84 | **1.4042** | **1.3686** | **1.5378** | **0.177** | **0.37 s** | **0** |
+| `qLogNEHVI_BOSS` | **1.68** | 1.3773 | 1.3569 | 1.4539 | 0.202 | 101.77 s | 1 |
+| `HEBO_BOSS` | 2.47 | 1.2430 | 1.1908 | 1.4388 | 0.203 | 18.34 s | 0 |
+
+**Head-to-head (task-level paired bootstrap 95% CI & two-sided Wilcoxon signed-rank across 10 tasks):**
+* vs **`HEBO_BOSS`**: `Δ = +0.2171`, 95% CI `[+0.0461, +0.4870]`, **`p = 0.0371`**, `W/T/L = 13/0/6`, **`49.2×` faster** *(note: task-level mean gives equal weight per task; unweighted 19-config mean difference is `1.4042 − 1.2430 = +0.1612`)*
+* vs **`qLogNEHVI_BOSS`**: `Δ = +0.0254`, 95% CI `[-0.0233, +0.0793]`, `p = 1.0000`, `W/T/L = 9/0/10`, **`273.0×` faster**
+
+| Task | Regime | **VIABO** | `HEBO_BOSS` | `qLogNEHVI_BOSS` |
+|---|---|---:|---:|---:|
+| `engineering/srn` | constrained | **0.926** | 0.745 | 0.925 |
+| `engineering/tnk` | constrained | **0.173** | 0.003 | 0.003 |
+| `engineering/bnh` | constrained | 1.216 | 1.158 | **1.224** |
+| `engineering/cantilever` | constrained | 1.288 | 1.352 | **1.359** |
+| `stress/s071` | `D=5, M=4, pf=0.70, noise 10%, anis` | 1.260 | **1.285** | 1.169 |
+| `stress/s082` | `D=10, M=3, pf=0.70, top=4, iso` | 1.933 | 1.624 | **1.988** |
+| `stress/s101` | `D=20, M=3, pf=0.15, islands, anis` | 1.570 | 1.502 | **1.606** |
+| `stress/s096` | `D=30, M=4, pf=0.45, top=0, iso` | 3.800 | 2.521 | **3.803** |
+| `unconstrained/branin_currin` | unconstrained | 1.551 | 1.554 | **1.556** |
+| `unconstrained/dtlz2` | unconstrained | **1.525** | 1.324 | 1.352 |
+
+### 2. Max-Power Boss Fight #1 (`24/24` Matched, 12 Tasks, Seeds `100, 101`, `N=80, b=4`)
+
+| # | Method | `avgRank` | `ALL (12)` | `CONSTR (10)` | `UNCON (2)` | `fail` | Mean `sec` |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| **1** | **VIABO** *(pure NumPy + SciPy)* | **3.92** | **1.0712** | **0.9383** | 1.7357 | 0.428 | **0.48 s** |
+| 2 | `VIABO-ARD` *(BoTorch ARD GP)* | 4.12 | 1.0232 | 0.8689 | 1.7946 | 0.431 | 6.29 s |
+| 3 | `HEBO_BOSS` *(48/20 + ARD GPC)* | 4.21 | 1.0444 | 0.8726 | 1.9033 | **0.389** | 33.47 s |
+| 4 | `VIABO-Sklearn` *(sklearn GP + ARD GPC)* | 4.33 | **1.0726** | 0.9297 | 1.7866 | 0.456 | 1.80 s |
+| 5 | `qLogNEHVI_BOSS` *(ARD + `optimize_acqf`)* | 4.58 | 1.0275 | 0.7991 | **2.1696** | 0.485 | 115.42 s |
+| 6 | `VIABO-v11` *(MC-Tchebycheff, pure NumPy)* | 4.75 | 0.9395 | 0.8205 | 1.5343 | 0.417 | 0.40 s |
+| 7 | `VIABO-v11` *(MC-Tchebycheff, sklearn)* | 4.79 | 0.9963 | 0.8756 | 1.5997 | 0.422 | 0.42 s |
+| 8 | `MORBO_style_BOSS` *(3 ARD TRs)* | 5.29 | 0.9039 | 0.7411 | 1.7179 | 0.528 | 18.66 s |
+
+*(Note: Regressing binary `{-1, +1}` labels with a low-noise continuous `SingleTaskGP` inside BoTorch `qLogNEHVI` caused Gibbs ringing and collapsed `materials` to `feasHV=0.566, fail=0.588`. For a fair comparison, `qLogNEHVI_BOSS` was upgraded to a fitted ARD `GaussianProcessClassifier` combined with `qLogNEHVI` in log space.)*
+
+### 3. Broader 5-Suite Context (`5,394 / 5,400` Runs + 25-Task Hold-Out of Predecessor)
+
+Prior to introducing QMC-Fubini EHVI, the predecessor (`sklearn` `PoV` + Matérn-5/2 + MC-Tchebycheff EIC) was evaluated across **34 tasks (`270` configs, `N ∈ {40, 80, 120}`)** and **25 blind hold-out tasks (`100/100` configs, `N ∈ {40, 100}`)**:
+* **34-task main benchmark (tie-aware `avgRank`, 25 full-coverage methods):** `#1` predecessor (`8.27`, `0.489 s`) vs `HEBO_PoV` (`10.32`, `13.12 s`, `p = 0.0131`), `TuRBO_PoV` (`11.36`, `1.41 s`, `p = 0.0005`), `NSGA2_PoV` (`p = 0.0012`), `SCBO_MO_PoV` (`p = 0.0021`), and pure trust-region backbone (`p = 0.0065`). Against `qLogNEHVI_PoV` (`266/270` common configs): `Δ = +0.0046`, `p = 0.8240` (`24×` faster, 0 timeouts vs 4).
+* **25-task blind hold-out:** `#1` predecessor (`avgRank=2.63, mean_feasHV=0.8579, 0.40 s`) vs `HEBO_PoV_Full` (`2.93, 0.7205, 28.89 s`), `qLogNEHVI_PoV` (`2.94, 0.7749, 21.15 s`), backbone (`3.15, 0.7217, 0.10 s`), and `TuRBO_PoV` (`3.35, 0.6981, 2.66 s`).
+
+---
+
+## Limitations & When Not to Use VIABO
+
+* **Tested scope:** continuous box-bounded spaces (`D = 2..30`), `M = 2..4` objectives, small budgets (`N = 40..120`), batch size `b = 4`, binary hidden failures.
+* **Not yet tested:** categorical/discrete parameters (prefer `Optuna`, `SMAC3`, or `HEBO`), noisy stochastic *objectives*, very large budgets (`N = 500..10 000`, prefer `CMA-ES` / `NSGA-III` / `MORBO`), high dimensions (`D ≥ 100`), multi-fidelity, or real industrial simulations (CAD/CFD/FEA/HPO with OOM).
+* **Unconstrained smooth tasks:** BoTorch `qLogNEHVI` with continuous `optimize_acqf` remained stronger on `zdt3` (`1.849` vs `1.225`) and `vehicle_safety` (`2.491` vs `2.247`).
+* **Statistical power:** On the 10-task blind Boss Fight, VIABO statistically beat `HEBO_BOSS` (`p = 0.0371`) and tied `qLogNEHVI_BOSS` by rank (`9W–10L`, `p = 1.0000`) while running `273×` faster. Larger sample sizes (30–50+ tasks × 5–10 seeds) are recommended for formal publication claims.
+* **Missing baselines:** Official BoTorch `MORBO`, `SMAC3`, `DGEMO`, `MO-CMA-ES`, and `PFNs4BO`/TabPFN were not benchmarked.
+* **Practical caveat for backtesting/HPO:** Strong optimizers overfit single historical windows quickly — always evaluate parameters with strict Walk-Forward / Purged CV.
+
+---
+
+## License & Copyright
+
+Copyright (c) 2026 **GenOfSenco**. All rights reserved.
+
+This repository is published for viewing, academic reference, and benchmark verification only. No permission is granted to copy, modify, redistribute, or use this code in commercial or non-commercial products without explicit written permission from the author.
