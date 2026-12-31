@@ -5,9 +5,11 @@
 ![Single File](https://img.shields.io/badge/size-~357%20lines-informational)
 ![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-red)
 
-[Quick Start](#quick-start) · [API](#api-reference) · [How It Works](#how-viabo-works) · [Benchmarks](#benchmarks) · [Limitations](#limitations--when-not-to-use-viabo) · [Math Details](#mathematical-details) · [License](#license--copyright)
+[Quick Start](#quick-start) · [API](#api-reference) · [How It Works](#how-viabo-works) · [Benchmarks](#benchmarks) · [Limitations](#limitations--when-not-to-use-viabo) · [Math Details](#mathematical-details) · [Citation](#citation) · [License](#license--copyright)
 
-**VIABO** is a standalone, single-file multi-objective optimizer for **black-box minimization with hidden binary constraints** (`failed ∈ {0, 1}`, `NaN` objectives on failure, no continuous constraint $g(x)$) and **small evaluation budgets** ($N \in \lbrace 40, 80, 120 \rbrace$).
+![VIABO Hero Banner](figures/hero_banner.png)
+
+**VIABO** is a standalone, single-file multi-objective optimizer for **black-box minimization with hidden binary constraints** (`failed ∈ {0, 1}`, `NaN` objectives on failure, no continuous constraint $`g(x)`$) and **small evaluation budgets** ($`N \in \lbrace 40, 80, 120 \rbrace`$).
 
 * **Pure `NumPy` + `SciPy`** — zero ML framework dependencies (no `scikit-learn`, `PyTorch`, `BoTorch`, `GPyTorch`, `pymoo`, `hebo`, or GPU required).
 * **Compact single file** — `viabo.py` (~357 lines, drop directly into any project).
@@ -25,6 +27,8 @@ Combined across two matched evaluations against full-setting BoTorch `qLogNEHVI`
 | **1** | **VIABO** | **NumPy + SciPy** | **1.2183** | 0.317 | **0.43 s** | **1×** | **0** |
 | 2 | `qLogNEHVI-ARD` | PyTorch + BoTorch + sklearn | 1.1821 | 0.360 | 109.39 s | 254× slower | 1 |
 | 3 | `HEBO-Full` | hebo + GPy + sklearn | 1.1322 | 0.307 | 26.78 s | 62× slower | 0 |
+
+![VIABO — Quality vs. Speed Pareto Frontier](figures/speed_vs_quality.png)
 
 > **Scope:** VIABO is not claimed to be universally optimal across all optimization domains. Within its target niche (*continuous, small-budget, multi-objective black-box problems with hidden binary failures*), it matches BoTorch `qLogNEHVI` (**~250× faster, 0 errors vs 1**) and statistically outperforms full `HEBO` on blind out-of-sample tasks (**`p = 0.037`, ~49× faster**).
 
@@ -155,6 +159,8 @@ VIABO was **frozen** prior to running these unseen tasks (`19/20` fully matched 
 | `unconstrained/branin_currin` | unconstrained | 1.551 | 1.554 | **1.556** |
 | `unconstrained/dtlz2` | unconstrained | **1.525** | 1.324 | 1.352 |
 
+![Blind Out-of-Sample Evaluation — Per-Task Results](figures/blind_per_task.png)
+
 ### 2. Full-Baseline Evaluation — Suite A (`24/24` Matched, 12 Tasks, Seeds `100, 101`, `N=80, b=4`)
 
 | # | Method | `avgRank` | `ALL (12)` | `CONSTR (10)` | `UNCON (2)` | `fail` | Mean `sec` |
@@ -167,6 +173,8 @@ VIABO was **frozen** prior to running these unseen tasks (`19/20` fully matched 
 | 6 | `VIABO-Tcheb` *(MC-Tchebycheff, pure NumPy)* | 4.75 | 0.9395 | 0.8205 | 1.5343 | 0.417 | 0.40 s |
 | 7 | `VIABO-Tcheb` *(MC-Tchebycheff, sklearn)* | 4.79 | 0.9963 | 0.8756 | 1.5997 | 0.422 | 0.42 s |
 | 8 | `MORBO-3TR` *(custom 3-TR ARD adapter)* | 5.29 | 0.9039 | 0.7411 | 1.7179 | 0.528 | 18.66 s |
+
+![Full-Baseline Evaluation — Quality & Runtime](figures/suite_comparison.png)
 
 *(Note: Fitting a low-noise continuous `SingleTaskGP` directly to binary `{-1, +1}` labels inside BoTorch `qLogNEHVI` degraded feasibility calibration on `materials` (`feasHV=0.566, fail=0.588`); replacing it with a fitted ARD `GaussianProcessClassifier` restored strong constraint handling.)*
 
@@ -181,7 +189,7 @@ Prior to introducing QMC-Fubini EHVI, the predecessor (`sklearn` `PoV` + Matérn
 ## Limitations & When Not to Use VIABO
 
 * **Tested scope:** continuous box-bounded spaces (`D = 2..30`), `M = 2..4` objectives, small budgets (`N = 40..120`), batch size `b = 4`, binary hidden failures.
-* **Not yet tested:** categorical/discrete parameters (prefer `Optuna`, `SMAC3`, or `HEBO`), noisy stochastic *objectives*, very large budgets (`N = 500..10 000`, prefer `CMA-ES` / `NSGA-III` / `MORBO`), high dimensions (`D ≥ 100`), multi-fidelity, or real industrial simulations (CAD/CFD/FEA/HPO with OOM).
+* **Not yet tested:** categorical/discrete parameters (prefer `Optuna`, `SMAC3`, or `HEBO`), noisy stochastic *objectives*, very large budgets (`N = 500–10,000`, prefer `CMA-ES` / `NSGA-III` / `MORBO`), high dimensions (`D ≥ 100`), multi-fidelity, or real industrial simulations (CAD/CFD/FEA/HPO with OOM).
 * **Unconstrained smooth tasks:** BoTorch `qLogNEHVI-ARD` with continuous `optimize_acqf` remained stronger on `zdt3` (`1.849` vs `1.225`) and `vehicle_safety` (`2.491` vs `2.247`).
 * **Statistical power:** On the 10-task blind evaluation, VIABO statistically outperformed `HEBO-Full` (`p = 0.0371`) and tied `qLogNEHVI-ARD` by rank (`9W–10L`, `p = 1.0000`) while running `273×` faster. Larger sample sizes (30–50+ tasks × 5–10 seeds) are recommended for formal publication claims.
 * **Missing baselines:** Official BoTorch `MORBO`, `SMAC3`, `DGEMO`, `MO-CMA-ES`, and `PFNs4BO`/TabPFN were not benchmarked.
@@ -193,13 +201,13 @@ Prior to introducing QMC-Fubini EHVI, the predecessor (`sklearn` `PoV` + Matérn
 
 ### 1. Newton–Laplace GP Feasibility Classifier (`_laplace_gpc`)
 
-Given observed inputs $X = \lbrace x_i \rbrace_{i=1}^n \subset [0, 1]^D$ and binary viability labels $c_i = \mathbf{1}[\text{not failed}_i] \in \lbrace 0, 1 \rbrace$, we use an RBF covariance matrix with amplitude $s = 8$ and candidate lengthscales $\ell_c \in \lbrace 0.14, 0.22, 0.36 \rbrace \sqrt{D}$:
+Given observed inputs $`X = \lbrace x_i \rbrace_{i=1}^n \subset [0, 1]^D`$ and binary viability labels $`c_i = \mathbf{1}[\text{not failed}_i] \in \lbrace 0, 1 \rbrace`$, we use an RBF covariance matrix with amplitude $`s = 8`$ and candidate lengthscales $`\ell_c \in \lbrace 0.14, 0.22, 0.36 \rbrace \sqrt{D}`$:
 
 ```math
 K_{ij} = 8 \exp\!\left(-\frac{\|x_i - x_j\|_2^2}{2\ell_c^2}\right) + 10^{-6}\delta_{ij}
 ```
 
-Following Rasmussen & Williams (Algorithm 3.1), Newton–Raphson iterations (up to 7 steps, tolerance $10^{-4}$) find the mode of the latent vector $f$:
+Following Rasmussen & Williams (Algorithm 3.1), Newton–Raphson iterations (up to 7 steps, tolerance $`10^{-4}`$) find the mode of the latent vector $`f`$:
 
 ```math
 p_i = \sigma(f_i), \qquad W = \mathrm{diag}\!\left(\max(p_i(1 - p_i),\, 10^{-9})\right)
@@ -213,13 +221,13 @@ B = I + W^{1/2} K W^{1/2} = L L^\top, \qquad b = W f + (c - p)
 a = b - W^{1/2} B^{-1} W^{1/2} K b, \qquad f \leftarrow K a
 ```
 
-The lengthscale $\ell_c$ maximizing the Laplace log marginal likelihood is selected:
+The lengthscale $`\ell_c`$ maximizing the Laplace log marginal likelihood is selected:
 
 ```math
 \log q(c \mid X, \ell_c) = -\frac{1}{2} a^\top f + \sum_{i=1}^{n}\left[c_i \log p_i + (1 - c_i)\log(1 - p_i)\right] - \sum_{i=1}^{n} \log L_{ii}
 ```
 
-Predictive viability probabilities at query points $x_\star$ use the probit approximation:
+Predictive viability probabilities at query points $`x_\star`$ use the probit approximation:
 
 ```math
 \bar{f}_\star = k_\star^\top a, \qquad v = L^{-1} W^{1/2} k_\star, \qquad \sigma_\star^2 = \max\!\left(8 - \|v\|_2^2,\, 0\right)
@@ -231,13 +239,13 @@ p_{\text{feas}}(x_\star) = \sigma\!\left(\frac{\bar{f}_\star}{\sqrt{1 + \frac{\p
 
 ### 2. Matérn-5/2 GP Surrogate with Exact Closed-Form LOO-CV (`_matern_loocv`)
 
-On feasible observations $(X_{\text{ok}}, Y_{\text{ok}})$, each objective column $y_j$ is standardized as $\tilde{y}_j = (y_j - \bar{y}_j) / s_j$. Using the Matérn-5/2 kernel with noise $\sigma_n^2 = 2\times 10^{-3}$:
+On feasible observations $`(X_{\text{ok}}, Y_{\text{ok}})`$, each objective column $`y_j`$ is standardized as $`\tilde{y}_j = (y_j - \bar{y}_j) / s_j`$. Using the Matérn-5/2 kernel with noise $`\sigma_n^2 = 2\times 10^{-3}`$:
 
 ```math
 k(x, x') = \left(1 + r + \frac{r^2}{3}\right) e^{-r}, \qquad r = \frac{\sqrt{5}\,\|x - x'\|_2}{\ell}
 ```
 
-For each $\ell \in \lbrace 0.12, 0.20, 0.30, 0.45, 0.65 \rbrace \sqrt{D}$, the regularized matrix $K_\ell = K + \sigma_n^2 I$ is factored once and shared across all $M$ objectives. Using the closed-form Leave-One-Out identity (Rasmussen & Williams Eq. 5.12), we pick the $\ell$ minimizing:
+For each $`\ell \in \lbrace 0.12, 0.20, 0.30, 0.45, 0.65 \rbrace \sqrt{D}`$, the regularized matrix $`K_\ell = K + \sigma_n^2 I`$ is factored once and shared across all $`M`$ objectives. Using the closed-form Leave-One-Out identity (Rasmussen & Williams Eq. 5.12), we pick the $`\ell`$ minimizing:
 
 ```math
 \alpha = K_\ell^{-1}\tilde{y}_j, \qquad \mathrm{MSE}_{\text{LOO}}(\ell) = \frac{1}{n_{\text{ok}}}\sum_{i=1}^{n_{\text{ok}}} \left(\frac{\alpha_i}{[K_\ell^{-1}]_{ii}}\right)^2
@@ -251,7 +259,7 @@ Posterior mean and standard deviation are recovered in original units:
 
 ### 3. Exact QMC-Fubini EHVI & Fantasy Batch Selection (`_ehvi`)
 
-Feasible objectives and posterior predictions $(\mu, \sigma)$ are normalized to $[0, 1]^M$ using observed feasible bounds $(y_{\min}, y_{\max})$. From `1024` scrambled Sobol points in $[-0.15, 1.10]^M$, we retain points not dominated by the current Pareto front (subsampled to at most `256` targets $U$).
+Feasible objectives and posterior predictions $`(\mu, \sigma)`$ are normalized to $`[0, 1]^M`$ using observed feasible bounds $`(y_{\min}, y_{\max})`$. From `1024` scrambled Sobol points in $`[-0.15, 1.10]^M`$, we retain points not dominated by the current Pareto front (subsampled to at most `256` targets $`U`$).
 
 Under independent Gaussian posteriors across objectives, Fubini's theorem yields the exact expected dominance probability matrix:
 
@@ -259,17 +267,23 @@ Under independent Gaussian posteriors across objectives, Fubini's theorem yields
 P_{k,u} = \mathbb{E}\!\left[\mathbf{1}(Y(x_k) \le u)\right] = \prod_{j=1}^{M} \Phi\!\left(\frac{u_j - \hat{\mu}_{kj}}{\hat{\sigma}_{kj}}\right)
 ```
 
-With current observed failure fraction $r_f = 1 - \bar{c}$, the adaptive viability penalty and sequential batch score are:
+With current observed failure fraction $`r_f = 1 - \bar{c}`$, the adaptive viability penalty and sequential batch score are:
 
 ```math
 \beta = \begin{cases} 0, & r_f = 0 \\ 2 + 4 r_f, & r_f > 0 \end{cases}, \qquad \mathrm{score}(x_k) = \left(\sum_{u \in U} w_u P_{k,u}\right) \cdot p_{\text{feas}}(x_k)^\beta
 ```
 
-When $r_f \ge 0.25$, candidates are restricted to $p_{\text{feas}}(x_k) \ge \min(0.65, Q_{70}(p_{\text{feas}}))$ whenever at least $\max(n, 6)$ valid candidates satisfy it. After selecting candidate $j^\star$, uncovered target weights are discounted multiplicatively (probabilistic fantasy update) to spread the batch across the Pareto front:
+When $`r_f \ge 0.25`$, candidates are restricted to $`p_{\text{feas}}(x_k) \ge \min(0.65, Q_{70}(p_{\text{feas}}))`$ whenever at least $`\max(n, 6)`$ valid candidates satisfy it. After selecting candidate $`j^\star`$, uncovered target weights are discounted multiplicatively (probabilistic fantasy update) to spread the batch across the Pareto front:
 
 ```math
 w_u \leftarrow w_u \cdot (1 - P_{j^\star, u})
 ```
+
+---
+
+## Citation
+
+If you reference VIABO in research, reports, or benchmarks, use the **Cite this repository** button on GitHub or [`CITATION.cff`](CITATION.cff).
 
 ---
 
