@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+type: software
+message: "If you reference VIABO, please cite this repository."
+title: "VIABO: Viability-Aware Bayesian Optimizer"
+version: "1.0.0"
+date-released: 2026-12-31
+authors:
+  - family-names: "Medvedev"
+    given-names: "Semyon"
+    alias: "GenOfSenco"
+    website: "https://medvedev-semyon.vercel.app/work/pazo"
+url: "https://medvedev-semyon.vercel.app/work/pazo"
+repository-code: "https://github.com/GenOfSenco/VIABO"
+keywords:
+  - bayesian-optimization
+  - multi-objective-optimization
+  - hidden-constraints
+  - zeroth-order-optimization
+  - gaussian-process
