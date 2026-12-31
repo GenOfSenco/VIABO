@@ -12,21 +12,21 @@
 * **Pure `NumPy` + `SciPy`** — zero ML framework dependencies (no `scikit-learn`, `PyTorch`, `BoTorch`, `GPyTorch`, `pymoo`, `hebo`, or GPU required).
 * **Compact single file** — `viabo.py` (~357 lines, drop directly into any project).
 * **Fast** — **~0.37–0.48 s** wall-clock algorithm time per full run (`N=80, b=4`) on CPU.
-* **Verified parity** — `0.000e+00` bit-for-bit match against the full development build and original trust-region backbone (`PAZO_v5_TR_FeasSoft`).
+* **Verified parity** — `0.000e+00` bit-for-bit match against the full development build and original trust-region backbone.
 
 ---
 
-## Headline Results (43 Fair Max-Power Boss Fight Runs, 22 Tasks)
+## Summary Results (43 Full-Baseline Runs, 22 Tasks)
 
-Combined across two matched benchmarks against **un-truncated** BoTorch `qLogNEHVI` (ARD `ModelListGP` + continuous L-BFGS-B `optimize_acqf` + fitted ARD GPC) and `HEBO` (`GeneralBO`, `evo_pop=48, evo_iters=20` + fitted ARD GPC):
+Combined across two matched evaluations against full-setting BoTorch `qLogNEHVI` (ARD `ModelListGP` + continuous L-BFGS-B `optimize_acqf` + fitted ARD GPC) and `HEBO` (`GeneralBO`, `evo_pop=48, evo_iters=20` + fitted ARD GPC):
 
 | # | Method | Dependencies | Mean `feasHV` (43) | `fail` | Mean `sec` | Speedup | Errors |
 |---:|---|---|---:|---:|---:|---:|---:|
 | **1** | **VIABO** | **NumPy + SciPy** | **1.2183** | 0.317 | **0.43 s** | **1×** | **0** |
-| 2 | `qLogNEHVI_BOSS` | PyTorch + BoTorch + sklearn | 1.1821 | 0.360 | 109.39 s | 254× slower | 1 |
-| 3 | `HEBO_BOSS` | hebo + GPy + sklearn | 1.1322 | 0.307 | 26.78 s | 62× slower | 0 |
+| 2 | `qLogNEHVI-ARD` | PyTorch + BoTorch + sklearn | 1.1821 | 0.360 | 109.39 s | 254× slower | 1 |
+| 3 | `HEBO-Full` | hebo + GPy + sklearn | 1.1322 | 0.307 | 26.78 s | 62× slower | 0 |
 
-> **Honest scope:** VIABO is not claimed to be universally #1 across all optimization domains. Within its target niche (*continuous, small-budget, multi-objective black-box problems with hidden binary failures*), it matches BoTorch `qLogNEHVI` (**~250× faster, 0 errors vs 1**) and statistically outperforms full `HEBO` on blind unseen tasks (**`p = 0.037`, ~49× faster**).
+> **Scope:** VIABO is not claimed to be universally optimal across all optimization domains. Within its target niche (*continuous, small-budget, multi-objective black-box problems with hidden binary failures*), it matches BoTorch `qLogNEHVI` (**~250× faster, 0 errors vs 1**) and statistically outperforms full `HEBO` on blind out-of-sample tasks (**`p = 0.037`, ~49× faster**).
 
 ---
 
@@ -119,57 +119,62 @@ All coordinates are mapped internally to `[0, 1]^D`, and feasible objectives are
 * **Calibration:** Fixed independent sample (`2048` points, `1%–99%` quantiles of feasible points); `ref_point = [1.2] * M` in calibrated space.
 * **Primary metric:** `feasHV = HV × (1 - fail)` (`fail = 1 - mean(feasible)`).
 * **Pairing:** Identical scrambled `Sobol(seed)` initial design (`min(8, N)`) and evaluation RNG (`seed + 5678`) across all methods. Timings measure wall-clock optimizer time only (`init + ask + tell`), excluding objective evaluation.
-* **Benchmark machine & rival libs:** Windows 11, Intel Core i7-13620H, 16 GB RAM, Python 3.11. `viabo.py` uses only `NumPy` + `SciPy` (`scipy=1.16.2`); competing baselines and metrics used `torch=2.5.1+cu121`, `gpytorch=1.15.2`, `botorch=0.18.1`, `hebo=0.3.6`, `pymoo=0.6.2`, `scikit-learn=1.7.2`.
+* **Hardware & rival libraries:** Windows 11, Intel Core i7-13620H, 16 GB RAM, Python 3.11. `viabo.py` uses only `NumPy` + `SciPy` (`scipy=1.16.2`); competing baselines and metrics used `torch=2.5.1+cu121`, `gpytorch=1.15.2`, `botorch=0.18.1`, `hebo=0.3.6`, `pymoo=0.6.2`, `scikit-learn=1.7.2`.
 
-> **Provenance note:** In the logged Boss Fight runs, VIABO ran under its development codename `PAZO_v12_PureNumPy_EHVI`. The only code change between those logged runs and the final `viabo.py` is switching Sobol sample sizes to powers of two (`random_base2`) to silence SciPy balance warnings. Parity spot-checks on 5 tasks confirmed equivalent performance (`s096`: `2.424/0.11` exact, `s055`: `1.088` vs `1.051`, `dtlz2`: `1.558` vs `1.523`, `materials`: `2.009/fail=0.12` vs `2.033/fail=0.18`, `osy`: `0.537` vs `0.562`).
+> **Baselines:**
+> * `qLogNEHVI-ARD` — BoTorch `ModelListGP` (ARD Matérn-5/2, full MLL) + continuous L-BFGS-B `optimize_acqf(sequential=True)` + fitted ARD `GaussianProcessClassifier` (`qLogNEHVI + 2·log(p_feas_ARD)` with `p ≥ 0.5` gate; unconstrained runs use pure continuous `optimize_acqf`).
+> * `HEBO-Full` — `hebo.GeneralBO(model_name="multi_task", evo_pop=48, evo_iters=20)` + fitted ARD `GaussianProcessClassifier`.
+> * `MORBO-3TR` — custom 3-parallel-trust-region ARD GP + Thompson Sampling adapter (not Meta's official BoTorch `MORBO` implementation).
 
-### 1. Final Blind Boss Fight (10 Completely Unseen Tasks, Seeds `200, 201`, `N=80, b=4`)
+> **Provenance note:** In raw internal benchmark logs, VIABO was recorded under its development key `PAZO_v12_PureNumPy_EHVI` (unrelated to the 2025 LLM `PaZO` papers). The only change between those logged runs and the final `viabo.py` is switching Sobol sample sizes to powers of two (`random_base2`) to satisfy SciPy balance properties. Spot-checks on 5 tasks confirmed parity (`s096`: `2.424/0.11` exact, `s055`: `1.088` vs `1.051`, `dtlz2`: `1.558` vs `1.523`, `materials`: `2.009/fail=0.12` vs `2.033/fail=0.18`, `osy`: `0.537` vs `0.562`).
 
-VIABO was **frozen** prior to running these unseen tasks (`19/20` fully matched configs; `qLogNEHVI_BOSS` errored on 1 run):
+### 1. Blind Out-of-Sample Evaluation (10 Unseen Tasks, Seeds `200, 201`, `N=80, b=4`)
+
+VIABO was **frozen** prior to running these unseen tasks (`19/20` fully matched configs; `qLogNEHVI-ARD` errored on 1 run):
 
 | Method | `avgRank` | `ALL` `feasHV` | `CONSTR (8)` | `UNCON (2)` | `fail` | Mean `sec` | Errors |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | **VIABO** | 1.84 | **1.4042** | **1.3686** | **1.5378** | **0.177** | **0.37 s** | **0** |
-| `qLogNEHVI_BOSS` | **1.68** | 1.3773 | 1.3569 | 1.4539 | 0.202 | 101.77 s | 1 |
-| `HEBO_BOSS` | 2.47 | 1.2430 | 1.1908 | 1.4388 | 0.203 | 18.34 s | 0 |
+| `qLogNEHVI-ARD` | **1.68** | 1.3773 | 1.3569 | 1.4539 | 0.202 | 101.77 s | 1 |
+| `HEBO-Full` | 2.47 | 1.2430 | 1.1908 | 1.4388 | 0.203 | 18.34 s | 0 |
 
 **Head-to-head (task-level paired bootstrap 95% CI & two-sided Wilcoxon signed-rank across 10 tasks):**
-* vs **`HEBO_BOSS`**: `Δ = +0.2171`, 95% CI `[+0.0461, +0.4870]`, **`p = 0.0371`**, `W/T/L = 13/0/6`, **`49.2×` faster** *(note: task-level mean gives equal weight per task; unweighted 19-config mean difference is `1.4042 − 1.2430 = +0.1612`)*
-* vs **`qLogNEHVI_BOSS`**: `Δ = +0.0254`, 95% CI `[-0.0233, +0.0793]`, `p = 1.0000`, `W/T/L = 9/0/10`, **`273.0×` faster**
+* vs **`HEBO-Full`**: `Δ = +0.2171`, 95% CI `[+0.0461, +0.4870]`, **`p = 0.0371`**, `W/T/L = 13/0/6`, **`49.2×` faster** *(task-level mean weights each task equally; unweighted 19-config difference is `1.4042 − 1.2430 = +0.1612`)*
+* vs **`qLogNEHVI-ARD`**: `Δ = +0.0254`, 95% CI `[-0.0233, +0.0793]`, `p = 1.0000`, `W/T/L = 9/0/10`, **`273.0×` faster**
 
-| Task | Regime | **VIABO** | `HEBO_BOSS` | `qLogNEHVI_BOSS` |
+| Task | Regime | **VIABO** | `HEBO-Full` | `qLogNEHVI-ARD` |
 |---|---|---:|---:|---:|
 | `engineering/srn` | constrained | **0.926** | 0.745 | 0.925 |
 | `engineering/tnk` | constrained | **0.173** | 0.003 | 0.003 |
 | `engineering/bnh` | constrained | 1.216 | 1.158 | **1.224** |
 | `engineering/cantilever` | constrained | 1.288 | 1.352 | **1.359** |
-| `stress/s071` | `D=5, M=4, pf=0.70, noise 10%, anis` | 1.260 | **1.285** | 1.169 |
-| `stress/s082` | `D=10, M=3, pf=0.70, top=4, iso` | 1.933 | 1.624 | **1.988** |
-| `stress/s101` | `D=20, M=3, pf=0.15, islands, anis` | 1.570 | 1.502 | **1.606** |
-| `stress/s096` | `D=30, M=4, pf=0.45, top=0, iso` | 3.800 | 2.521 | **3.803** |
+| `stress/s071` | `D=5, M=4, pf=0.70, 10% label noise, aniso` | 1.260 | **1.285** | 1.169 |
+| `stress/s082` | `D=10, M=3, pf=0.70, perturbed ball, iso` | 1.933 | 1.624 | **1.988** |
+| `stress/s101` | `D=20, M=3, pf=0.15, islands, aniso` | 1.570 | 1.502 | **1.606** |
+| `stress/s096` | `D=30, M=4, pf=0.45, ellipsoid, iso` | 3.800 | 2.521 | **3.803** |
 | `unconstrained/branin_currin` | unconstrained | 1.551 | 1.554 | **1.556** |
 | `unconstrained/dtlz2` | unconstrained | **1.525** | 1.324 | 1.352 |
 
-### 2. Max-Power Boss Fight #1 (`24/24` Matched, 12 Tasks, Seeds `100, 101`, `N=80, b=4`)
+### 2. Full-Baseline Evaluation — Suite A (`24/24` Matched, 12 Tasks, Seeds `100, 101`, `N=80, b=4`)
 
 | # | Method | `avgRank` | `ALL (12)` | `CONSTR (10)` | `UNCON (2)` | `fail` | Mean `sec` |
 |---:|---|---:|---:|---:|---:|---:|---:|
 | **1** | **VIABO** *(pure NumPy + SciPy)* | **3.92** | **1.0712** | **0.9383** | 1.7357 | 0.428 | **0.48 s** |
 | 2 | `VIABO-ARD` *(BoTorch ARD GP)* | 4.12 | 1.0232 | 0.8689 | 1.7946 | 0.431 | 6.29 s |
-| 3 | `HEBO_BOSS` *(48/20 + ARD GPC)* | 4.21 | 1.0444 | 0.8726 | 1.9033 | **0.389** | 33.47 s |
+| 3 | `HEBO-Full` *(48/20 + ARD GPC)* | 4.21 | 1.0444 | 0.8726 | 1.9033 | **0.389** | 33.47 s |
 | 4 | `VIABO-Sklearn` *(sklearn GP + ARD GPC)* | 4.33 | **1.0726** | 0.9297 | 1.7866 | 0.456 | 1.80 s |
-| 5 | `qLogNEHVI_BOSS` *(ARD + `optimize_acqf`)* | 4.58 | 1.0275 | 0.7991 | **2.1696** | 0.485 | 115.42 s |
-| 6 | `VIABO-v11` *(MC-Tchebycheff, pure NumPy)* | 4.75 | 0.9395 | 0.8205 | 1.5343 | 0.417 | 0.40 s |
-| 7 | `VIABO-v11` *(MC-Tchebycheff, sklearn)* | 4.79 | 0.9963 | 0.8756 | 1.5997 | 0.422 | 0.42 s |
-| 8 | `MORBO_style_BOSS` *(3 ARD TRs)* | 5.29 | 0.9039 | 0.7411 | 1.7179 | 0.528 | 18.66 s |
+| 5 | `qLogNEHVI-ARD` *(ARD + `optimize_acqf`)* | 4.58 | 1.0275 | 0.7991 | **2.1696** | 0.485 | 115.42 s |
+| 6 | `VIABO-Tcheb` *(MC-Tchebycheff, pure NumPy)* | 4.75 | 0.9395 | 0.8205 | 1.5343 | 0.417 | 0.40 s |
+| 7 | `VIABO-Tcheb` *(MC-Tchebycheff, sklearn)* | 4.79 | 0.9963 | 0.8756 | 1.5997 | 0.422 | 0.42 s |
+| 8 | `MORBO-3TR` *(custom 3-TR ARD adapter)* | 5.29 | 0.9039 | 0.7411 | 1.7179 | 0.528 | 18.66 s |
 
-*(Note: Regressing binary `{-1, +1}` labels with a low-noise continuous `SingleTaskGP` inside BoTorch `qLogNEHVI` caused Gibbs ringing and collapsed `materials` to `feasHV=0.566, fail=0.588`. For a fair comparison, `qLogNEHVI_BOSS` was upgraded to a fitted ARD `GaussianProcessClassifier` combined with `qLogNEHVI` in log space.)*
+*(Note: Fitting a low-noise continuous `SingleTaskGP` directly to binary `{-1, +1}` labels inside BoTorch `qLogNEHVI` degraded feasibility calibration on `materials` (`feasHV=0.566, fail=0.588`); replacing it with a fitted ARD `GaussianProcessClassifier` restored strong constraint handling.)*
 
 ### 3. Broader 5-Suite Context (`5,394 / 5,400` Runs + 25-Task Hold-Out of Predecessor)
 
 Prior to introducing QMC-Fubini EHVI, the predecessor (`sklearn` `PoV` + Matérn-5/2 + MC-Tchebycheff EIC) was evaluated across **34 tasks (`270` configs, `N ∈ {40, 80, 120}`)** and **25 blind hold-out tasks (`100/100` configs, `N ∈ {40, 100}`)**:
-* **34-task main benchmark (tie-aware `avgRank`, 25 full-coverage methods):** `#1` predecessor (`8.27`, `0.489 s`) vs `HEBO_PoV` (`10.32`, `13.12 s`, `p = 0.0131`), `TuRBO_PoV` (`11.36`, `1.41 s`, `p = 0.0005`), `NSGA2_PoV` (`p = 0.0012`), `SCBO_MO_PoV` (`p = 0.0021`), and pure trust-region backbone (`p = 0.0065`). Against `qLogNEHVI_PoV` (`266/270` common configs): `Δ = +0.0046`, `p = 0.8240` (`24×` faster, 0 timeouts vs 4).
-* **25-task blind hold-out:** `#1` predecessor (`avgRank=2.63, mean_feasHV=0.8579, 0.40 s`) vs `HEBO_PoV_Full` (`2.93, 0.7205, 28.89 s`), `qLogNEHVI_PoV` (`2.94, 0.7749, 21.15 s`), backbone (`3.15, 0.7217, 0.10 s`), and `TuRBO_PoV` (`3.35, 0.6981, 2.66 s`).
+* **34-task main benchmark (tie-aware `avgRank`, 25 full-coverage methods):** `#1` predecessor (`8.27`, `0.489 s`) vs `HEBO-PoV` (`10.32`, `13.12 s`, `p = 0.0131`), `TuRBO-PoV` (`11.36`, `1.41 s`, `p = 0.0005`), `NSGA2-PoV` (`p = 0.0012`), `SCBO-MO-PoV` (`p = 0.0021`), and pure trust-region backbone (`p = 0.0065`). Against `qLogNEHVI-PoV` (`266/270` common configs): `Δ = +0.0046`, `p = 0.8240` (`24×` faster, 0 timeouts vs 4).
+* **25-task blind hold-out:** `#1` predecessor (`avgRank=2.63, mean_feasHV=0.8579, 0.40 s`) vs `HEBO-PoV` (`2.93, 0.7205, 28.89 s`), `qLogNEHVI-PoV` (`2.94, 0.7749, 21.15 s`), trust-region backbone (`3.15, 0.7217, 0.10 s`), and `TuRBO-PoV` (`3.35, 0.6981, 2.66 s`).
 
 ---
 
@@ -177,8 +182,8 @@ Prior to introducing QMC-Fubini EHVI, the predecessor (`sklearn` `PoV` + Matérn
 
 * **Tested scope:** continuous box-bounded spaces (`D = 2..30`), `M = 2..4` objectives, small budgets (`N = 40..120`), batch size `b = 4`, binary hidden failures.
 * **Not yet tested:** categorical/discrete parameters (prefer `Optuna`, `SMAC3`, or `HEBO`), noisy stochastic *objectives*, very large budgets (`N = 500..10 000`, prefer `CMA-ES` / `NSGA-III` / `MORBO`), high dimensions (`D ≥ 100`), multi-fidelity, or real industrial simulations (CAD/CFD/FEA/HPO with OOM).
-* **Unconstrained smooth tasks:** BoTorch `qLogNEHVI` with continuous `optimize_acqf` remained stronger on `zdt3` (`1.849` vs `1.225`) and `vehicle_safety` (`2.491` vs `2.247`).
-* **Statistical power:** On the 10-task blind Boss Fight, VIABO statistically beat `HEBO_BOSS` (`p = 0.0371`) and tied `qLogNEHVI_BOSS` by rank (`9W–10L`, `p = 1.0000`) while running `273×` faster. Larger sample sizes (30–50+ tasks × 5–10 seeds) are recommended for formal publication claims.
+* **Unconstrained smooth tasks:** BoTorch `qLogNEHVI-ARD` with continuous `optimize_acqf` remained stronger on `zdt3` (`1.849` vs `1.225`) and `vehicle_safety` (`2.491` vs `2.247`).
+* **Statistical power:** On the 10-task blind evaluation, VIABO statistically outperformed `HEBO-Full` (`p = 0.0371`) and tied `qLogNEHVI-ARD` by rank (`9W–10L`, `p = 1.0000`) while running `273×` faster. Larger sample sizes (30–50+ tasks × 5–10 seeds) are recommended for formal publication claims.
 * **Missing baselines:** Official BoTorch `MORBO`, `SMAC3`, `DGEMO`, `MO-CMA-ES`, and `PFNs4BO`/TabPFN were not benchmarked.
 * **Practical caveat for backtesting/HPO:** Strong optimizers overfit single historical windows quickly — always evaluate parameters with strict Walk-Forward / Purged CV.
 
