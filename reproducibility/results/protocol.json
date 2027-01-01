@@ -1,0 +1,14 @@
+{
+  "evaluation": "blind_out_of_sample",
+  "tasks": ["engineering/srn", "engineering/tnk", "engineering/bnh", "engineering/cantilever", "stress/s071", "stress/s082", "stress/s101", "stress/s096", "unconstrained/branin_currin", "unconstrained/dtlz2"],
+  "seeds": [200, 201],
+  "budget": 80,
+  "batch_size": 4,
+  "initial_design": "scrambled Sobol, 8 points, seed equals run seed",
+  "evaluation_rng": "numpy.default_rng(seed + 5678)",
+  "methods": ["VIABO", "qLogNEHVI-ARD", "HEBO-Full"],
+  "metrics": ["HV", "feasHV", "fail", "n_ok", "Pareto", "sec"],
+  "timing_scope": "optimizer construction and ask/tell; excludes objective evaluation, calibration, imports, and frozen model loading",
+  "matched_configurations": 19,
+  "published_error": {"method": "qLogNEHVI-ARD", "task": "stress/s096", "seed": 200, "error": "IndexError: amax(): Expected reduction dim -1 to have non-zero size"}
+}

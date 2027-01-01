@@ -1,0 +1,97 @@
+{
+  "attempts": 60,
+  "matched_configurations": 19,
+  "errors": {
+    "VIABO": 0,
+    "qLogNEHVI-ARD": 1,
+    "HEBO-Full": 0
+  },
+  "methods": [
+    {
+      "Method": "VIABO",
+      "matched_runs": 19,
+      "successful_runs": 20,
+      "errors": 0,
+      "feasHV": 1.3888634539350526,
+      "HV": 1.6976250742975996,
+      "fail": 0.189375,
+      "n_ok": 64.85,
+      "Pareto": 29.85,
+      "sec": 0.8320106749801198
+    },
+    {
+      "Method": "qLogNEHVI-ARD",
+      "matched_runs": 19,
+      "successful_runs": 19,
+      "errors": 1,
+      "feasHV": 1.3214937682841543,
+      "HV": 1.522537747215745,
+      "fail": 0.20263157894736844,
+      "n_ok": 63.78947368421053,
+      "Pareto": 33.473684210526315,
+      "sec": 138.70492857366213
+    },
+    {
+      "Method": "HEBO-Full",
+      "matched_runs": 19,
+      "successful_runs": 20,
+      "errors": 0,
+      "feasHV": 1.2132149155107395,
+      "HV": 1.479563299331682,
+      "fail": 0.20125,
+      "n_ok": 63.9,
+      "Pareto": 23.35,
+      "sec": 39.80677145003865
+    }
+  ],
+  "published_comparison": [
+    {
+      "Method": "VIABO",
+      "Dataset": "Published",
+      "matched_runs": 19,
+      "feasHV": 1.4041977467991922,
+      "fail": 0.17687500000000003,
+      "sec": 0.3728305399796227
+    },
+    {
+      "Method": "VIABO",
+      "Dataset": "Reproduced",
+      "matched_runs": 19,
+      "feasHV": 1.3888634539350526,
+      "fail": 0.189375,
+      "sec": 0.8320106749801198
+    },
+    {
+      "Method": "qLogNEHVI-ARD",
+      "Dataset": "Published",
+      "matched_runs": 19,
+      "feasHV": 1.3773044950171949,
+      "fail": 0.20197368421052633,
+      "sec": 101.77471242624789
+    },
+    {
+      "Method": "qLogNEHVI-ARD",
+      "Dataset": "Reproduced",
+      "matched_runs": 19,
+      "feasHV": 1.3214937682841543,
+      "fail": 0.20263157894736844,
+      "sec": 138.70492857366213
+    },
+    {
+      "Method": "HEBO-Full",
+      "Dataset": "Published",
+      "matched_runs": 19,
+      "feasHV": 1.2430184778553888,
+      "fail": 0.203125,
+      "sec": 18.342925359954826
+    },
+    {
+      "Method": "HEBO-Full",
+      "Dataset": "Reproduced",
+      "matched_runs": 19,
+      "feasHV": 1.2132149155107395,
+      "fail": 0.20125,
+      "sec": 39.80677145003865
+    }
+  ]
+}

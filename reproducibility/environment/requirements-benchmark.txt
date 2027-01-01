@@ -1,0 +1,9 @@
+numpy==2.2.6
+scipy==1.16.2
+pymoo==0.6.2
+scikit-learn==1.7.2
+torch==2.5.1
+botorch==0.18.1
+gpytorch==1.15.2
+hebo==0.3.6
+matplotlib==3.10.6
